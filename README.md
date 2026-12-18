@@ -57,6 +57,18 @@ python -m miniagent report                    # 完成率、耗时、步数、�
 
 ## 配置（`.env` 或环境变量，环境变量优先）
 
+使用课程提供的 HKGAI 接口时，在本机的 `.env` 中填入以下配置，将占位值换成课程分配的有效密钥。先运行 `python -m miniagent smoke` 验证工具调用，再启动 Studio。
+
+```dotenv
+DEEPSEEK_BASE_URL=https://test-new-api.hkchat.app/v1
+DEEPSEEK_MODEL=t2_hkgai-v3_fp8_1m_e7
+DEEPSEEK_API_KEY=YOUR_ASSIGNED_KEY
+DEEPSEEK_THINKING=disabled
+DEEPSEEK_MAX_TOKENS=4096
+```
+
+使用 AI API Bank 时，将 `DEEPSEEK_BASE_URL` 设为 `https://aiapibank.com/v1`，将 `DEEPSEEK_MODEL` 设为 `deepseek-v4-flash`，并填入该站分配的密钥。可以用独立配置文件启动，例如 `python -m miniagent --env-file .env.aiapibank studio`。
+
 | 变量 | 默认 | 含义 |
 | --- | --- | --- |
 | `DEEPSEEK_API_KEY` | — | 真实模型调用需要，网页和离线演示可直接打开 |

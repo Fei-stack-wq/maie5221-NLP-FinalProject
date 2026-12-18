@@ -2,7 +2,10 @@
 import contextlib
 import io
 import json
+import os
 import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -72,7 +75,7 @@ class RebuildWorkflows(unittest.TestCase):
         runs = self.root / "runs"
         rows, responses = [], {}
         for path in sorted((ROOT / "examples/teams").glob("scenario_*.json")):
-            template = json.loads(path.read_text())
+            template = json.loads(path.read_text(encoding="utf-8"))
             key = path.stem
             marker = "offline fixture " + key
             checks = [{"kind":"contains","path":"marker.txt","text":marker}]
@@ -105,3 +108,43 @@ class RebuildWorkflows(unittest.TestCase):
             self.assertEqual(main(["--runs-dir",str(self.root),"demo"]),1)
         with session_lock(self.root):
             self.assertTrue((self.root/".studio.lock").exists())
+
+    def test_chinese_eval_input_role_knowledge_artifact_and_trace(self):
+        runs = self.root / "runs"
+        request_text = "生成会议室预订说明"
+        artifact_text = "会议室预订系统 📄"
+        knowledge_text = "会议室采用半小时的预约时段。"
+        roles = Roles(runs)
+        entry = roles.propose("agent", knowledge_text, "general")
+        roles.revise("agent", entry["id"], "approved")
+        self.assertEqual(roles.entries("agent", group="unused")[0]["text"], knowledge_text)
+        source = self.root / "中文验收.jsonl"
+        rows = [{
+            "text": request_text,
+            "checks": [{"kind": "contains", "path": "交付.md", "text": artifact_text}],
+        }]
+        source.write_text(json.dumps(rows[0], ensure_ascii=False) + "\n", encoding="utf-8-sig")
+        provider = FakeProvider(Script(agent=[
+            reply("", call("write_file", path="交付.md", content=artifact_text)),
+            reply("已交付"),
+        ]))
+        output = io.StringIO()
+        with patch("miniagent.studio.deepseek_factory", return_value=provider), contextlib.redirect_stdout(output):
+            self.assertEqual(main(["--runs-dir", str(runs), "eval", "--tasks", str(source)]), 0)
+        task = json.loads(output.getvalue())["tasks"][0]
+        self.assertEqual(task["status"], "completed")
+        self.assertEqual(task["evaluation"]["passed"], 1)
+
+        studio = Studio(settings(runs))
+        self.addCleanup(studio.close)
+        detail = studio.task_detail(task["id"])
+        self.assertEqual(detail["task"]["text"], request_text)
+        self.assertIn(artifact_text, json.dumps(detail["activity"], ensure_ascii=False))
+
+        if sys.platform == "win32":
+            result = subprocess.run(
+                [sys.executable, "-m", "miniagent", "--runs-dir", str(runs), "report"],
+                cwd=ROOT, env={**os.environ, "PYTHONIOENCODING": "cp936", "PYTHONUTF8": "0"},
+                capture_output=True, check=True, timeout=20,
+            )
+            self.assertIn(request_text, result.stdout.decode("utf-8"))

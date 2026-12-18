@@ -2,14 +2,21 @@
 from __future__ import annotations
 
 import copy
+import contextlib
+import io
 import json
 import unittest
 from unittest.mock import patch
 
+import httpx
+
+from miniagent.config import API_BANK_BASE_URL, API_BANK_MODEL, COURSE_BASE_URL, COURSE_MODEL, Settings, fast_profile
+from miniagent.cli import main
 from miniagent.provider_http import HTTPResult
 from miniagent.provider_smoke import run_provider_smoke
 from miniagent.providers import DeepSeekProvider, Provider, ProviderError
 from miniagent.schemas import LLMResponse, ToolCall, Usage
+from miniagent.studio import deepseek_factory
 
 
 _PRIVATE_REASONING = "private-reasoning-sentinel-never-public"
@@ -62,6 +69,67 @@ class ProbeProvider(Provider):
 
 
 class ProviderSmokeTest(unittest.TestCase):
+    def test_cli_smoke_exits_successfully_for_a_verified_run(self):
+        with (patch("miniagent.cli._settings", return_value=Settings(api_key="fixture-key")),
+              patch("miniagent.provider_smoke.run_provider_smoke", return_value={"live_verified": True}),
+              contextlib.redirect_stdout(io.StringIO())):
+            self.assertEqual(main(["smoke"]), 0)
+
+    def test_course_sdk_round_trip_and_invalid_key(self):
+        self._check_sdk_round_trip(COURSE_BASE_URL, COURSE_MODEL)
+
+    def test_api_bank_sdk_round_trip_and_invalid_key(self):
+        self._check_sdk_round_trip(API_BANK_BASE_URL, API_BANK_MODEL)
+
+    def _check_sdk_round_trip(self, base_url, model):
+        settings = Settings.from_env({"DEEPSEEK_BASE_URL": base_url,
+                                     "DEEPSEEK_MODEL": model, "DEEPSEEK_API_KEY": "fixture-key"})
+        provider = deepseek_factory(fast_profile(settings))
+        self.assertFalse(provider.supports_streaming)
+        requests = []
+
+        def respond(request):
+            self.assertEqual(str(request.url), base_url + "/chat/completions")
+            payload = json.loads(request.content)
+            requests.append(payload)
+            self.assertEqual(payload["model"], model)
+            self.assertFalse(payload["stream"])
+            self.assertNotIn("thinking", payload)
+            self.assertNotIn("reasoning_effort", payload)
+            history = payload["messages"]
+            self.assertFalse(any("reasoning_content" in message for message in history))
+            number = len(requests)
+            if number == 4:
+                return httpx.Response(401, json={"error": {"message": "fixture-key"}})
+            message = {"role": "assistant", "content": None}
+            if number < 3:
+                message["reasoning_content"] = "private"
+                if base_url == API_BANK_BASE_URL and number == 2:
+                    del message["content"]
+                message["tool_calls"] = [{
+                    "id": f"call-{number}", "type": "function",
+                    "function": {"name": ("get_probe_token", "verify_probe_token")[number - 1],
+                                 "arguments": "{}" if number == 1 else history[-1]["content"]},
+                }]
+            else:
+                self.assertEqual(json.loads(history[-1]["content"]), {"verified": True})
+                message["content"] = "PROBE_OK"
+            return httpx.Response(200, json={"model": model, "choices": [
+                {"message": message, "finish_reason": "tool_calls" if number < 3 else "stop"}
+            ]})
+
+        def client(**kwargs):
+            return httpx.Client(transport=httpx.MockTransport(respond), **kwargs)
+
+        with patch("openai.DefaultHttpxClient", side_effect=client):
+            report = run_provider_smoke(provider)
+            self.assertEqual(report["status"], "passed")
+            self.assertEqual(report["logical_calls"], 3)
+            with self.assertRaises(ProviderError) as failure:
+                provider.chat([{"role": "user", "content": "Hi"}])
+        self.assertEqual(failure.exception.status_code, 401)
+        self.assertNotIn("fixture-key", str(failure.exception))
+
     def test_offline_success_requires_two_real_tool_round_trips(self) -> None:
         provider = ProbeProvider()
         report = run_provider_smoke(provider)

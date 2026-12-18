@@ -6,7 +6,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from dataclasses import replace
-from .config import SUPPORTED_MODELS
+from .config import SDK_MODELS, models_for_endpoint
 from .studio import StudioError
 
 
@@ -16,6 +16,20 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def verify(base_url, key):
+    if base_url.rstrip("/") in SDK_MODELS:
+        from openai import APIConnectionError, APIStatusError, DefaultHttpxClient, OpenAI
+
+        try:
+            with OpenAI(base_url=base_url, api_key=key, timeout=12, max_retries=0,
+                        http_client=DefaultHttpxClient(follow_redirects=False)) as client:
+                client.models.list()
+            return True
+        except APIStatusError as exc:
+            if exc.status_code in (401, 403):
+                raise StudioError("模型接口拒绝了此密钥。") from None
+        except (APIConnectionError, ValueError):
+            pass
+        return None
     request = urllib.request.Request(base_url.rstrip("/") + "/models",
                                      headers={"Authorization": "Bearer " + key})
     try:
@@ -62,7 +76,7 @@ MODEL_SETTINGS = {"model": "DEEPSEEK_MODEL", "reviewer_model": "MA_REVIEWER_MODE
 
 def model_settings(settings) -> dict:
     return {"model": settings.model, "thinking": settings.thinking, "reviewer_model": settings.reviewer_model,
-            "reviewer_thinking": settings.reviewer_thinking, "models": sorted(SUPPORTED_MODELS)}
+            "reviewer_thinking": settings.reviewer_thinking, "models": sorted(models_for_endpoint(settings.base_url))}
 
 
 def save_models(studio, body):

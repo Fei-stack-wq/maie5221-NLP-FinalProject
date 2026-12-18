@@ -101,7 +101,7 @@ class BoundWorkspaceTest(unittest.TestCase):
         self.bind(self.team)
         store = self.studio.group(self.team)
         content = "a" * 8191 + "阅读中文"
-        self.source.write_text(content)
+        self.source.write_text(content, encoding="utf-8")
         workspace = RoomWorkspace(store)
         first = workspace.inspect("design/decision.md")
         second = workspace.inspect("design/decision.md", first["next_offset"])

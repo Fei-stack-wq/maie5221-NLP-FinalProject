@@ -11,6 +11,7 @@ from miniagent.folders import sync
 from miniagent.studio import Studio, StudioError
 from miniagent.studio_tools import assistant_tools
 from miniagent.workbench import published_bytes
+from miniagent.workspace import MAX_FILE_BYTES
 from tests.helpers import FakeProvider, Script, call, reply, settings, tool_results
 
 
@@ -60,6 +61,41 @@ class StudioAdminTest(unittest.TestCase):
         room.append("report",task_id=tid,agent="dev",changes=[c.as_dict() for c in changes])
         snapshot(room,tid)
         return tid
+
+    def test_oversized_replacement_keeps_published_and_bound_original(self):
+        external = self.root / "已绑定的项目"
+        external.mkdir()
+        original = external / "交付.zip"
+        original.write_bytes(b"published version")
+        (external / "remove.txt").write_bytes(b"delete intentionally")
+        self.studio.update_group(self.sid, {"folder": str(external)})
+        code = (
+            "from pathlib import Path\n"
+            "with Path('交付.zip').open('wb') as out:\n"
+            f"    out.truncate({MAX_FILE_BYTES + 1})\n"
+            "Path('remove.txt').unlink()"
+        )
+        self.script.queues["dev"] = [reply("", call("run_python", code=code)), reply("处理完毕")]
+        task_id = self.studio.post(self.sid, "更新压缩包并删除临时文件", queue=True)["task_id"]
+        self.studio.wait(self.sid)
+
+        self.assertEqual(self.room.load_task(task_id)["status"], "completed")
+        self.assertEqual(original.read_bytes(), b"published version")
+        self.assertEqual((self.room.project.root / original.name).read_bytes(), original.read_bytes())
+        self.assertFalse((external / "remove.txt").exists())
+        self.assertFalse((self.room.project.root / "remove.txt").exists())
+        detail = self.studio.task_detail(task_id)
+        self.assertEqual([change["path"] for change in detail["changes"]], ["remove.txt"])
+        self.assertTrue(any("交付.zip" in warning and "25 MiB" in warning
+                            for event in detail["events"] for warning in event.get("unpublished_files", [])))
+
+        # A local edit that grows past the limit on the user's side is also
+        # excluded from import without looking like a removal.
+        with original.open("wb") as file:
+            file.truncate(MAX_FILE_BYTES + 1)
+        warnings = sync(self.room, importing=True)
+        self.assertTrue(any("交付.zip" in warning for warning in warnings))
+        self.assertEqual((self.room.project.root / original.name).read_bytes(), b"published version")
 
     def test_chat_query_can_inspect_another_team_without_commissioning_work(self):
         self.room.append("user_message",text="灯塔编号 405")

@@ -1,4 +1,5 @@
-# Python 3.10+. The model client uses the standard library (urllib).
+# Python 3.10+. The course gateway uses the OpenAI SDK.
+openai>=1.109.1,<2
 pydantic>=2.7,<3
 # Reaps background processes (local test servers) started by agents.
 psutil>=6,<8

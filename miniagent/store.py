@@ -301,23 +301,27 @@ class GroupStore:
     def save_task(self, task: dict) -> None:
         path = self.task_dir(task["id"]) / "task.json"
         temporary = path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(task, ensure_ascii=False, indent=2), encoding="utf-8")
-        temporary.replace(path)
+        # Windows can refuse replacement while another request is reading task.json.
+        with self._lock:
+            temporary.write_text(json.dumps(task, ensure_ascii=False, indent=2), encoding="utf-8")
+            temporary.replace(path)
 
     def load_task(self, task_id: str) -> dict:
-        return json.loads((self.task_dir(task_id) / "task.json").read_text(encoding="utf-8"))
+        with self._lock:
+            return json.loads((self.task_dir(task_id) / "task.json").read_text(encoding="utf-8"))
 
     def tasks(self) -> list[dict]:
         root = self.root / "tasks"
         if not root.exists():
             return []
         rows = []
-        for folder in root.iterdir():
-            path = folder / "task.json"
-            if path.exists():
-                record = json.loads(path.read_text(encoding="utf-8"))
-                if record.get("kind") != "assistant_turn":  # a chat turn's trace, not a task
-                    rows.append(record)
+        with self._lock:
+            for folder in root.iterdir():
+                path = folder / "task.json"
+                if path.exists():
+                    record = json.loads(path.read_text(encoding="utf-8"))
+                    if record.get("kind") != "assistant_turn":  # a chat turn's trace, not a task
+                        rows.append(record)
         return sorted(rows, key=lambda row: (row.get("created_at", 0), row.get("trigger_seq", 0)))
 
     def trace(self, task_id: str, event: dict) -> None:

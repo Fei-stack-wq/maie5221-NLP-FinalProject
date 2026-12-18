@@ -16,7 +16,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from . import deepseek_markup
-from .config import (DEFAULT_MODEL, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_REQUEST_TIMEOUT_SECONDS,
+from .config import (API_BANK_BASE_URL, SDK_MODELS, DEFAULT_MODEL, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_REQUEST_TIMEOUT_SECONDS,
                      DEFAULT_REQUEST_DEADLINE_SECONDS, validate_provider_options)
 from .provider_http import HTTPResult, ProviderError, post_json
 from .schemas import LLMResponse, ToolCall, ToolSpec, Usage
@@ -215,7 +215,10 @@ class DeepSeekProvider(Provider):
             raise ProviderError(str(exc), code="invalid_config") from None
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
-        self.model, self.thinking = model, thinking
+        self.model = model
+        self._uses_sdk = self.base_url in SDK_MODELS
+        self.thinking = "disabled" if self._uses_sdk else thinking
+        self.supports_streaming = not self._uses_sdk
         self.reasoning_effort, self.max_output_tokens = reasoning_effort, max_output_tokens
         self.timeout, self.deadline_seconds, self.max_retries = timeout, deadline_seconds, max_retries
         # Studio creates a provider per run and shares it across its members.
@@ -242,9 +245,15 @@ class DeepSeekProvider(Provider):
             # Own a complete snapshot before HTTP retry starts. No mutation of
             # the caller's history, and no rereading changing objects on retry.
             history = json.loads(json.dumps(messages, ensure_ascii=False, allow_nan=False))
+            if self._uses_sdk:
+                for message in history:
+                    if isinstance(message, dict):
+                        message.pop("reasoning_content", None)
             self._validate_history(history, require_reasoning=bool(tools) and self.thinking == "enabled")
             payload = {"model": self.model, "messages": history, "stream": False,
-                       "thinking": {"type": self.thinking}, "max_tokens": self.max_output_tokens}
+                       "max_tokens": self.max_output_tokens}
+            if not self._uses_sdk:
+                payload["thinking"] = {"type": self.thinking}
             if self.thinking == "enabled":
                 payload["reasoning_effort"] = self.reasoning_effort
             else:
@@ -322,7 +331,7 @@ class DeepSeekProvider(Provider):
             payload["max_tokens"] = max_output_tokens
         started = time.perf_counter()
         options = {"deadline_seconds": deadline_seconds} if deadline_seconds is not None else {}
-        if on_stream is not None:
+        if on_stream is not None and self.supports_streaming:
             payload.update(stream=True, stream_options={"include_usage": True})
             if should_cancel is not None:
                 options["should_cancel"] = should_cancel
@@ -372,6 +381,8 @@ class DeepSeekProvider(Provider):
     def _post_with_retry(self, payload: dict[str, Any], *, deadline_seconds: float | None = None,
                          stream_decoder: Callable[[Iterator[dict]], dict] | None = None,
                          should_cancel: Callable[[], bool] | None = None) -> HTTPResult:
+        if self._uses_sdk:
+            return self._post_openai_compatible(payload, deadline_seconds)
         return post_json(
             f"{self.base_url}/chat/completions", payload, api_key=self.api_key,
             timeout=self.timeout, deadline_seconds=(self.deadline_seconds if deadline_seconds is None else
@@ -379,6 +390,28 @@ class DeepSeekProvider(Provider):
             max_retries=self.max_retries, **({"stream_decoder": stream_decoder} if stream_decoder else {}),
             **({"should_cancel":should_cancel} if should_cancel else {}),
         )
+
+    def _post_openai_compatible(self, payload: dict[str, Any], deadline_seconds: float | None) -> HTTPResult:
+        from openai import APIConnectionError, APIStatusError, APITimeoutError, DefaultHttpxClient, OpenAI
+
+        timeout = min(self.timeout, self.deadline_seconds, deadline_seconds or self.deadline_seconds)
+        try:
+            with OpenAI(base_url=self.base_url, api_key=self.api_key, timeout=timeout, max_retries=0,
+                        http_client=DefaultHttpxClient(follow_redirects=False)) as client:
+                raw = client.chat.completions.with_raw_response.create(**payload)
+                data = raw.http_response.json()
+        except APIStatusError as exc:
+            message = f"Model endpoint returned HTTP {exc.status_code}"
+            if exc.status_code == 401:
+                message += " (check the API key for this endpoint)"
+            raise ProviderError(message, code="http_error", status_code=exc.status_code, attempts=1) from None
+        except APITimeoutError:
+            raise ProviderError("Model request timed out", code="timeout", attempts=1) from None
+        except APIConnectionError:
+            raise ProviderError("Model endpoint connection failed", code="network_error", attempts=1) from None
+        except ValueError:
+            raise ProviderError("Invalid model response", code="invalid_response", attempts=1) from None
+        return HTTPResult(data=data, attempts=1)
 
     def _parse(self, data: dict[str, Any], latency_ms: float) -> LLMResponse:
         _require(isinstance(data, dict), "DeepSeek response must be an object")
@@ -388,12 +421,14 @@ class DeepSeekProvider(Provider):
         _require(isinstance(choice, dict), "Invalid DeepSeek choice")
         message = choice.get("message")
         _require(isinstance(message, dict) and message.get("role") == "assistant", "Invalid assistant response envelope")
-        _require("content" in message, "Missing assistant content field")
+        finish = choice.get("finish_reason")
+        # AI API Bank omits content on some tool-only turns.
+        tool_only = self.base_url == API_BANK_BASE_URL and finish == "tool_calls" and bool(message.get("tool_calls"))
+        _require("content" in message or tool_only, "Missing assistant content field")
         content = message.get("content")
         reasoning = message.get("reasoning_content")
         _require(content is None or isinstance(content, str), "Invalid assistant content type")
         _require(reasoning is None or isinstance(reasoning, str), "Invalid reasoning_content type")
-        finish = choice.get("finish_reason")
         _require(isinstance(finish, str) and finish in self.FINISH_REASONS, "Invalid response finish_reason")
         calls = message.get("tool_calls", [])
         _require(isinstance(calls, list), "Invalid tool_calls array")

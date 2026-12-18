@@ -4,21 +4,21 @@ import json
 import subprocess
 import sys
 from .roles import write_json
-from .workspace import scan, _copy
+from .workspace import scan, paths_affected_by_skips, skip_warnings, _copy
 
 
 def pick():
     if sys.platform == "darwin":
         command = ["/usr/bin/osascript", "-e", 'POSIX path of (choose folder with prompt "选择项目工作区")']
     else:
-        command = [sys.executable, "-c",
+        command = [sys.executable, "-E", "-X", "utf8", "-c",
                    "from tkinter import Tk, filedialog\n"
                    "root = Tk()\nroot.withdraw()\n"
                    "print(filedialog.askdirectory(parent=root, title='选择项目工作区', mustexist=True))\n"
                    "root.destroy()"]
     try:
-        result = subprocess.run(command, capture_output=True, text=True)
-    except OSError:
+        result = subprocess.run(command, capture_output=True, encoding="utf-8")
+    except (OSError, UnicodeError):
         raise ValueError("无法打开系统选择器，请输入本机文件夹的绝对路径。") from None
     if result.returncode == 0:
         return result.stdout.rstrip("\r\n")
@@ -59,15 +59,16 @@ def sync(store, *, importing, key="", published=None):
     if first_import:
         baseline = {}
     previous = baseline.get("files", {})
-    outside, skipped = scan(external)
-    inside = store.project.manifest()
-    warnings = list(skipped)
+    outside, outside_skipped = scan(external)
+    inside, inside_skipped = store.project.scan()
+    warnings = skip_warnings(outside_skipped | inside_skipped)
     updated = dict(previous)
     conflicts = dict(baseline.get("conflicts", {}))
     generated = set(baseline.get("conflict_files", []))
     names = outside.keys() | inside.keys() | previous.keys() if published is None else published
+    blocked = paths_affected_by_skips(names, outside_skipped | inside_skipped)
     for name in sorted(names):
-        if name in generated:
+        if name in blocked or name in generated:
             continue
         ext, obj, old = outside.get(name), inside.get(name), previous.get(name)
         if importing:

@@ -27,6 +27,7 @@ import hashlib
 import json
 import os
 import shutil
+import stat
 import threading
 import time
 from dataclasses import dataclass
@@ -70,27 +71,57 @@ def _digest(path: Path) -> str:
     return digest.hexdigest()
 
 
-def scan(root: Path) -> tuple[dict[str, str], list[str]]:
-    """Return ({relative_path: sha256}, skipped) for regular files under ``root``."""
+def scan(root: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Return file digests and the reasons for paths excluded from the manifest."""
     files: dict[str, str] = {}
-    skipped: list[str] = []
+    skipped: dict[str, str] = {}
     if not root.exists():
         return files, skipped
-    for folder, dirs, names in os.walk(root, followlinks=False):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not Path(folder, d).is_symlink())
+
+    def scan_error(error: OSError) -> None:
+        raise error
+
+    for folder, dirs, names in os.walk(root, onerror=scan_error, followlinks=False):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        for name in dirs[:]:
+            path = Path(folder, name)
+            info = path.lstat()
+            junction = os.name == "nt" and info.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+            if stat.S_ISLNK(info.st_mode) or junction:
+                dirs.remove(name)
+                skipped[path.relative_to(root).as_posix()] = "link or special file"
         for name in sorted(names):
             if name in SKIP_FILES:
                 continue
             path = Path(folder, name)
             rel = path.relative_to(root).as_posix()
-            if path.is_symlink() or not path.is_file():
-                skipped.append(rel + " (link or special file)")
+            info = path.lstat()
+            if not stat.S_ISREG(info.st_mode):
+                skipped[rel] = "link or special file"
                 continue
-            if path.stat().st_size > MAX_FILE_BYTES:
-                skipped.append(rel + f" (larger than {MAX_FILE_BYTES // (1024 * 1024)} MB)")
+            if info.st_size > MAX_FILE_BYTES:
+                skipped[rel] = f"larger than {MAX_FILE_BYTES // (1024 * 1024)} MiB"
                 continue
             files[rel] = _digest(path)
     return files, skipped
+
+
+def paths_affected_by_skips(paths, skipped) -> set[str]:
+    """Protect skipped paths and overlapping file/directory replacements."""
+    if not skipped:
+        return set()
+    excluded = {Path(name) for name in skipped}
+    ancestors = {parent for name in excluded for parent in name.parents}
+    affected = set()
+    for name in paths:
+        path = Path(name)
+        if path in excluded or path in ancestors or excluded.intersection(path.parents):
+            affected.add(name)
+    return affected
+
+
+def skip_warnings(skipped: dict[str, str]) -> list[str]:
+    return [f"{path} ({reason})" for path, reason in sorted(skipped.items())]
 
 
 def _copy(src: Path, dst: Path) -> None:
@@ -151,8 +182,11 @@ class Project:
         return fallback
 
     def manifest(self) -> dict[str, str]:
+        return self.scan()[0]
+
+    def scan(self) -> tuple[dict[str, str], dict[str, str]]:
         with self._lock:
-            return scan(self.root)[0]
+            return scan(self.root)
 
     def files(self) -> list[dict]:
         with self._lock:
@@ -164,12 +198,15 @@ class Project:
         """Make ``workspace`` equal to the project; return the baseline manifest."""
         with self._lock:
             workspace.mkdir(parents=True, exist_ok=True)
-            project, _ = scan(self.root)
-            local, _ = scan(workspace)
+            project, project_skipped = scan(self.root)
+            local, local_skipped = scan(workspace)
+            blocked = paths_affected_by_skips(local.keys() | project.keys(), project_skipped | local_skipped)
             # Remove stale workspace files first so folder/file name swaps clear cleanly.
-            for rel in sorted(local.keys() - project.keys()):
+            for rel in sorted(local.keys() - project.keys() - blocked):
                 _remove(workspace / rel, workspace)
             for rel, sha in sorted(project.items()):
+                if rel in blocked:
+                    continue
                 dst = workspace / rel
                 if local.get(rel) != sha or dst.is_dir():
                     if dst.is_dir() and not dst.is_symlink():
@@ -187,17 +224,27 @@ class Project:
                 note: str = "", conflicts_dir: Path | None = None) -> tuple[list[Change], list[str]]:
         """Apply the workspace's changes since ``baseline``; return (changes, skipped)."""
         with self._lock:
-            local, skipped = scan(workspace)
-            project, _ = scan(self.root)
+            if not workspace.is_dir() or workspace.is_symlink():
+                raise ValueError("Publish workspace is unavailable")
+            local, local_skipped = scan(workspace)
+            project, project_skipped = scan(self.root)
+            skipped = skip_warnings(local_skipped)
+            paths = local.keys() | baseline.keys()
+            blocked_deletions = paths_affected_by_skips(baseline, local_skipped)
+            blocked_project_paths = paths_affected_by_skips(paths, project_skipped)
             changes: list[Change] = []
             deletions: list[tuple[str, str]] = []
             writes: list[tuple[str, str | None, str]] = []
-            for rel in sorted(local.keys() | baseline.keys()):
+            for rel in sorted(paths):
                 before, after = baseline.get(rel), local.get(rel)
                 if before == after:
                     continue
+                if rel in blocked_project_paths:
+                    skipped.append(f"{rel} (excluded path in the team project preserved)")
+                    continue
                 if after is None:
-                    deletions.append((rel, before))
+                    if rel not in blocked_deletions:
+                        deletions.append((rel, before))
                 else:
                     writes.append((rel, before, after))
 

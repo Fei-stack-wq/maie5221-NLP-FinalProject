@@ -71,6 +71,21 @@ class CodingToolsTest(unittest.TestCase):
             offset = next_offset
         self.assertEqual("".join(chunks), original)
 
+    def test_replaced_chinese_file_can_be_read_and_edited(self):
+        path = self.seed("旧交付", "交付说明.md")
+        replacement = self.seed("新交付", "临时文稿.md")
+        os.replace(replacement, path)
+        # Separates the file's change time from its creation time on NTFS.
+        os.utime(path, ns=(path.stat().st_atime_ns, path.stat().st_mtime_ns - 1_000_000_000))
+
+        result = self.call("read_file", path=path.name)
+        self.assertTrue(result.ok, result.content)
+        self.assertEqual(self.page(result), "新交付")
+        result = self.call("edit_file", path=path.name, old_text="新交付", new_text="已确认",
+                           expected_sha256=result.meta["sha256"])
+        self.assertTrue(result.ok, result.content)
+        self.assertEqual(path.read_text(encoding="utf-8"), "已确认")
+
     def test_ordinary_source_module_fits_default_page(self):
         source = "def route(): return 12\n" * 1200
         self.seed(source, "app.py")
@@ -149,6 +164,7 @@ class CodingToolsTest(unittest.TestCase):
     def test_unique_edit_preserves_other_bytes_and_permissions(self):
         path = self.seed("\ufeffconst first = 1;\r\nconst second = 2;\r\n")
         path.chmod(0o640)
+        original_mode = stat.S_IMODE(path.stat().st_mode)
         original = path.read_bytes()
         read = self.call("read_file", path=path.name)
         result = self.call("edit_file", path=path.name, old_text="second = 2", new_text="second = 3",
@@ -158,7 +174,7 @@ class CodingToolsTest(unittest.TestCase):
         self.assertEqual(path.read_bytes(), expected)
         self.assertEqual(result.meta["sha256"], hashlib.sha256(expected).hexdigest())
         self.assertEqual(result.meta["artifacts"], [path.name])
-        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o640)
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), original_mode)
 
     def test_identical_replacement_and_overwrite_keep_original_inode_and_mtime(self):
         content = "\ufeffconst result = '通过';\r\n"
@@ -250,7 +266,7 @@ class CodingToolsTest(unittest.TestCase):
         retry = self.call("append_file", path="nested/code.js", content="🙂第二段",
                           expected_sha256=first.meta["sha256"])
         self.assertFalse(retry.ok)
-        self.assertEqual((self.root / "nested/code.js").read_text(), "第一段\n🙂第二段")
+        self.assertEqual((self.root / "nested/code.js").read_text(encoding="utf-8"), "第一段\n🙂第二段")
         self.assertEqual(second.meta["previous_sha256"], first.meta["sha256"])
         overwritten = self.call("write_file", path="nested/code.js", content="replacement",
                                 expected_sha256=second.meta["sha256"])
@@ -327,13 +343,19 @@ class CodingToolsTest(unittest.TestCase):
     def test_path_traversal_and_external_symlinks_rejected_for_all_file_tools(self):
         outside = self.base / "outside.txt"
         outside.write_text("untouched", encoding="utf-8")
-        (self.root / "escape").symlink_to(outside)
         operations = (("read_file", {}), ("write_file", {"content": "changed"}),
                       ("edit_file", {"old_text": "untouched", "new_text": "changed"}),
                       ("append_file", {"content": "changed"}))
-        for name, arguments in operations:
-            for path in ("../outside.txt", "escape", str(outside)):
-                with self.subTest(tool=name, path=path):
+        for path in ("../outside.txt", str(outside), "escape"):
+            with self.subTest(path=path):
+                if path == "escape":
+                    try:
+                        (self.root / path).symlink_to(outside)
+                    except OSError as exc:
+                        if getattr(exc, "winerror", None) != 1314:
+                            raise
+                        self.skipTest("Windows symlink privilege unavailable")
+                for name, arguments in operations:
                     result = self.call(name, path=path, **arguments)
                     self.assertFalse(result.ok)
                     self.assertIn("Workspace access denied", result.content)

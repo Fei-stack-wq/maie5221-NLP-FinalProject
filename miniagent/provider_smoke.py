@@ -198,8 +198,10 @@ def run_provider_smoke(provider: Provider, *, live: bool = False, temperature: f
             history.append({"role": "tool", "tool_call_id": call.id,
                             "content": json.dumps(result, ensure_ascii=False)})
         except ProviderError as exc:
-            report["calls"].append({"call": number, "request_attempts": _count(exc.attempts),
-                                    "request_id": None})
+            call_error = {"call": number, "request_attempts": _count(exc.attempts), "request_id": None}
+            if type(exc.status_code) is int and 100 <= exc.status_code <= 599:
+                call_error["http_status"] = exc.status_code
+            report["calls"].append(call_error)
             code = exc.code if type(exc.code) is str and exc.code in _ERRORS else "provider_error"
             return finish(code)
         except _ProbeFailure as exc:

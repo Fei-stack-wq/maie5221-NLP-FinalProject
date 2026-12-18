@@ -189,7 +189,7 @@ def _directory_page(content, context):
     options = SUPPORTED_MODELS | {"enabled","disabled",""}
     models = {k:settings[k] for k in ("model","reviewer_model","thinking","reviewer_thinking")
               if settings.get(k) in options}
-    models["models"] = sorted(SUPPORTED_MODELS)
+    models["models"] = [model for model in settings["models"] if model in SUPPORTED_MODELS]
     states = {k:v for k,v in page["task_states"].items() if k in
               ("queued","running","paused","completed","failed","incomplete","cancelled") and type(v) is int}
     return json.dumps({"view":"overview","rows":rooms,"roles":[r["id"] for r in page["roles"] if r["id"] in role_ids],

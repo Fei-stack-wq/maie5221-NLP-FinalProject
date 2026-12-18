@@ -22,7 +22,18 @@ DEFAULT_REQUEST_DEADLINE_SECONDS = 900.0
 COMPACT_RESERVE_TOKENS = 16_384
 """Room left below the context window when it, not ``compact_at_tokens``, sets the limit (Pi ``reserveTokens``)."""
 DEFAULT_BASE_URL = "https://api.deepseek.com"
-SUPPORTED_MODELS = frozenset({"deepseek-flash", "deepseek-v4-pro"})
+COURSE_BASE_URL = "https://test-new-api.hkchat.app/v1"
+COURSE_MODEL = "t2_hkgai-v3_fp8_1m_e7"
+API_BANK_BASE_URL = "https://aiapibank.com/v1"
+API_BANK_MODEL = "deepseek-v4-flash"
+SDK_MODELS = {COURSE_BASE_URL: COURSE_MODEL, API_BANK_BASE_URL: API_BANK_MODEL}
+DEEPSEEK_MODELS = frozenset({"deepseek-flash", "deepseek-v4-pro"})
+SUPPORTED_MODELS = DEEPSEEK_MODELS.union(SDK_MODELS.values())
+
+
+def models_for_endpoint(base_url: str) -> frozenset[str]:
+    model = SDK_MODELS.get(base_url.rstrip("/"))
+    return frozenset({model}) if model else DEEPSEEK_MODELS
 
 
 def _integer(name: str, value: object, minimum: int, maximum: int) -> None:
@@ -59,8 +70,6 @@ def validate_provider_options(
     temperature: float = 0.0,
 ) -> None:
     """Validate provider settings without I/O and without echoing values."""
-    if type(model) is not str or model not in SUPPORTED_MODELS:
-        raise ValueError("model must be deepseek-flash or deepseek-v4-pro")
     if type(base_url) is not str or not base_url or any(ord(c) <= 32 or ord(c) == 127 for c in base_url):
         raise ValueError("base_url must be an HTTPS URL without whitespace or control characters")
     try:
@@ -77,6 +86,8 @@ def validate_provider_options(
         valid_url = False
     if not valid_url:
         raise ValueError("base_url must be an HTTPS URL without userinfo, query, or fragment")
+    if type(model) is not str or model not in models_for_endpoint(base_url):
+        raise ValueError("Model is not supported by the configured endpoint")
     if type(thinking) is not str or thinking not in {"enabled", "disabled"}:
         raise ValueError("thinking must be enabled or disabled")
     if type(reasoning_effort) is not str or reasoning_effort not in {"low", "high", "max"}:
@@ -252,8 +263,6 @@ class Settings:
         _integer("max_output_recovery_attempts", self.max_output_recovery_attempts, 0, 3)
         if self.reviewer_thinking not in ("", "enabled", "disabled"):
             raise ValueError("reviewer_thinking must be empty, enabled or disabled")
-        if self.reviewer_model and self.reviewer_model not in SUPPORTED_MODELS:
-            raise ValueError("reviewer_model must be empty, deepseek-flash or deepseek-v4-pro")
         validate_provider_options(
             model=self.model, base_url=self.base_url,
             thinking=self.thinking, reasoning_effort=self.reasoning_effort,
@@ -262,6 +271,8 @@ class Settings:
             request_deadline_seconds=self.request_deadline_seconds,
             max_retries=self.max_retries, temperature=self.temperature,
         )
+        if self.reviewer_model and self.reviewer_model not in models_for_endpoint(self.base_url):
+            raise ValueError("Reviewer model is not supported by the configured endpoint")
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> "Settings":
@@ -485,7 +496,7 @@ def fast_profile(settings: Settings) -> Settings:
     review rounds, short tool timeouts, optional event-linked planning and no post-task lessons.
     """
     return replace(
-        settings, model="deepseek-flash", reasoning_effort="low",
+        settings, model=SDK_MODELS.get(settings.base_url.rstrip("/"), DEFAULT_MODEL), reasoning_effort="low",
         reviewer_model="" if settings.reviewer_model == "deepseek-v4-pro" else settings.reviewer_model,
         limits=replace(settings.limits, max_steps=min(settings.limits.max_steps, 30),
                        tool_timeout_seconds=min(settings.limits.tool_timeout_seconds, 120)),

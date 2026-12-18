@@ -689,7 +689,10 @@ class Studio:
     def task_detail(self, tid, *, include_activity=True):
         store, record = self.find_task(tid)
         trace = store.task_dir(tid)/"trace.jsonl"
-        activity = [json.loads(line) for line in trace.read_text().splitlines()] if include_activity and trace.exists() else []
+        activity = []
+        if include_activity and trace.exists():
+            with trace.open(encoding="utf-8") as stream:
+                activity = [json.loads(line) for line in stream]
         events = [e for e in store.chat() if e.get("task_id") == tid]
         run = self._running.get(store.group.id)
         pausing = bool(run and run.task_id == tid and run.control.requested.is_set())

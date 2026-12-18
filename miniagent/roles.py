@@ -56,7 +56,10 @@ class Roles:
     def history(self, role):
         path = self.path(role) / "knowledge.jsonl"
         with self.lock:
-            return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+            if not path.exists():
+                return []
+            with path.open(encoding="utf-8") as stream:
+                return [json.loads(line) for line in stream]
 
     def entries(self, role, *, group=None):
         latest = {row["id"]: row for row in self.history(role)}

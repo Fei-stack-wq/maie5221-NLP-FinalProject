@@ -159,6 +159,8 @@ def _print_event(event: dict, names: dict) -> None:
         print(f"\n[{name(event['agent'])} · final · {event['status']}]\n{event['text']}")
     elif kind == "task_finished":
         print(f"\n— task {event['status']} — {json.dumps(event.get('metrics', {}), ensure_ascii=False)}")
+    elif kind == "system" and event.get("unpublished_files"):
+        print(f"\n{event['text']}")
 
 
 def _drive(studio: Studio, group_id: str, text: str, *, read_answers: bool = True, conversation: bool = False) -> dict:
@@ -258,9 +260,12 @@ def cmd_report(args) -> int:
 def cmd_smoke(args) -> int:
     from .provider_smoke import run_provider_smoke
     settings = _settings(args)
+    if not settings.api_key.strip():
+        print("请在模型配置文件或环境变量中设置 DEEPSEEK_API_KEY。", file=sys.stderr)
+        return 1
     report = run_provider_smoke(deepseek_factory(settings), live=True)
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0 if report.get("ok") else 1
+    return 0 if report["live_verified"] else 1
 
 
 def cmd_migrate(args) -> int:
@@ -274,7 +279,8 @@ def cmd_eval(args) -> int:
     from .metrics import summarize
     from .evaluation import validate
     settings = _settings(args)
-    rows = [json.loads(line) for line in Path(args.tasks).read_text().splitlines() if line.strip()]
+    with Path(args.tasks).open(encoding="utf-8-sig") as stream:
+        rows = [json.loads(line) for line in stream if line.strip()]
     for row in rows:
         if not isinstance(row.get("text"), str) or not row["text"].strip():
             raise ValueError("Every evaluation task needs text")

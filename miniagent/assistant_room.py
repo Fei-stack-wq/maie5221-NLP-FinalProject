@@ -89,7 +89,9 @@ def read_dispatch(studio, receipt, args):
         target = studio.store.get(receipt["group_id"])
         if set(args) == {"task_id"}:
             path = target.root / "tasks" / receipt["id"] / "task.json"
-            task = json.loads(path.read_bytes())
+            if not path.is_file():
+                return "The original dispatch is no longer available."
+            task = target.load_task(receipt["id"])
             return json.dumps(task_evidence(task,target.project.history(0)),ensure_ascii=False)
         return read_excerpt(target, studio.uploads, {"tasks":[receipt],"attachments":[]}, args)
     except (FileNotFoundError, KeyError):

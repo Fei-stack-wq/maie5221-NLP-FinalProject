@@ -8,7 +8,7 @@ from pathlib import Path
 from miniagent.config import Limits, Settings, TeamLimits, load_settings, read_env_file
 from miniagent.context import ContextManager, SUMMARY_PREFIX, find_cut_point, prune_tool_outputs
 from miniagent.providers import DeepSeekProvider
-from miniagent.workspace import Project
+from miniagent.workspace import MAX_FILE_BYTES, Project
 
 
 class ProjectTest(unittest.TestCase):
@@ -40,6 +40,41 @@ class ProjectTest(unittest.TestCase):
         self.assertFalse((self.project.root / "old.txt").exists())
         self.assertNotIn("node_modules/big.js", self.project.manifest())
         self.assertEqual(self.project.history()[-1]["author"], "dev")
+
+    def test_publish_preserves_files_when_their_replacements_are_excluded(self):
+        (self.project.root / "deliver.zip").write_bytes(b"original")
+        (self.project.root / "old.txt").write_bytes(b"delete")
+        (self.project.root / "docs").mkdir()
+        (self.project.root / "docs/summary.md").write_bytes(b"summary")
+        (self.project.root / "report").write_bytes(b"report")
+        workspace = self.tmp / "workspace"
+        baseline = self.project.checkout(workspace)
+
+        (workspace / "old.txt").unlink()
+        (workspace / "docs/summary.md").unlink()
+        (workspace / "docs").rmdir()
+        (workspace / "report").unlink()
+        (workspace / "report").mkdir()
+        for name in ("deliver.zip", "new.zip", "docs", "report/part.zip"):
+            with (workspace / name).open("wb") as file:
+                file.truncate(MAX_FILE_BYTES + 1)
+        with (workspace / "at-limit.zip").open("wb") as file:
+            file.truncate(MAX_FILE_BYTES)
+
+        changes, skipped = self.project.publish(workspace, baseline, author="dev", task_id="t1")
+        self.assertEqual({(item.path, item.change) for item in changes},
+                         {("old.txt", "deleted"), ("at-limit.zip", "added")})
+        self.assertEqual(len(skipped), 4)
+        self.assertTrue(all("larger than 25 MiB" in reason for reason in skipped))
+        self.assertEqual(self.project.manifest()["deliver.zip"], baseline["deliver.zip"])
+        self.assertEqual((self.project.root / "docs/summary.md").read_bytes(), b"summary")
+        self.assertEqual((self.project.root / "report").read_bytes(), b"report")
+        self.assertFalse((self.project.root / "new.zip").exists())
+        self.assertFalse((self.project.root / "old.txt").exists())
+
+        self.project.checkout(workspace)
+        self.assertEqual((workspace / "deliver.zip").stat().st_size, MAX_FILE_BYTES + 1)
+        self.assertEqual((workspace / "report/part.zip").stat().st_size, MAX_FILE_BYTES + 1)
 
     def test_concurrent_change_is_reported_as_conflict(self):
         (self.project.root / "a.txt").write_text("1")

@@ -44,7 +44,7 @@ def evaluate(store, checks, settings):
                         path = ctx.sandbox.resolve(check["path"])
                         passed = path.is_file()
                         if check["kind"] == "contains":
-                            passed = passed and check["text"] in path.read_text(errors="replace")
+                            passed = passed and check["text"] in path.read_text(encoding="utf-8-sig", errors="replace")
                         details = {"passed": passed}
                 except (ValueError, OSError) as exc:
                     details = {"passed": False, "error": str(exc)}

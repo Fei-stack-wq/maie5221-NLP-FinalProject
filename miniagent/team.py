@@ -1050,12 +1050,7 @@ class TeamTask:
         with self.lock:
             self.lead_stale = False
             workspace = self.store.workspace(self.primary)
-            own, _ = self.store.project.publish(workspace, self.lead_baseline, author=self.primary,
-                                                task_id=self.task_id, note="lead edits before a background report",
-                                                conflicts_dir=self.store.task_dir(self.task_id) / "conflicts")
-            if own:
-                self.store.append("publish", task_id=self.task_id, agent=self.primary,
-                                  changes=[c.as_dict() for c in own])
+            self._publish_lead_edits(workspace, self.primary, "lead edits before a background report")
             self.lead_baseline = self.store.project.checkout(workspace)
 
     def _start_background(self, entry: dict, claim: Claim | None = None) -> None:
@@ -1549,12 +1544,26 @@ class TeamTask:
         """Publish the lead's own edits to the team project; a second call publishes nothing new."""
         with self.lock:
             lead_workspace = self.store.workspace(lead_id)
-            own, _ = self.store.project.publish(lead_workspace, self.lead_baseline, author=lead_id,
-                                                task_id=self.task_id, note="lead edits before delegation",
-                                                conflicts_dir=self.store.task_dir(self.task_id) / "conflicts")
-            if own:
-                self.store.append("publish", task_id=self.task_id, agent=lead_id, changes=[c.as_dict() for c in own])
+            if self._publish_lead_edits(lead_workspace, lead_id, "lead edits before delegation"):
                 self.lead_baseline = self.store.project.checkout(lead_workspace)
+
+    def _publish_lead_edits(self, workspace: Path, lead_id: str, note: str) -> bool:
+        changes, skipped = self.store.project.publish(workspace, self.lead_baseline, author=lead_id,
+                                                      task_id=self.task_id, note=note,
+                                                      conflicts_dir=self.store.task_dir(self.task_id) / "conflicts")
+        if changes:
+            self.store.append("publish", task_id=self.task_id, agent=lead_id,
+                              changes=[c.as_dict() for c in changes])
+        self._record_publication_skips(lead_id, skipped)
+        return bool(changes)
+
+    def _record_publication_skips(self, agent: str, skipped: list[str]) -> None:
+        if skipped:
+            summary = "、".join(skipped[:20])
+            if len(skipped) > 20:
+                summary += f" 等 {len(skipped)} 项"
+            self.store.append("system", task_id=self.task_id, agent=agent,
+                              text=f"未发布文件 · {summary}", unpublished_files=skipped)
 
     def _open_assignment(self, lead_id, assignee, task, deliverables, max_steps, checks, review, loop, link, spec=None):
         """Budget, repeat check, lead publish and the delegation event; returns the in-flight entry."""
@@ -1607,6 +1616,9 @@ class TeamTask:
         missing = [p for p in deliverables if not _present(p, manifest)]
         report_extra = {k: v for k, v in (("checks", checked), ("loop", loop), ("review", review or None),
                                           ("browser_checks", browser_checks)) if v}
+        if skipped:
+            report_extra["unpublished_files"] = list(skipped)
+            self._record_publication_skips(assignee, skipped)
         if self.talk and entry:
             report_extra.update(assignment_seq=entry["seq"], talk=dict(entry.get("talk", {})))
         if self.settings.team.plan_links and entry:
@@ -1614,8 +1626,6 @@ class TeamTask:
             report_extra.update({k: entry[k] for k in ("step", "step_ids", "requested_step") if k in entry})
             if missing:
                 report_extra["missing_deliverables"] = missing
-            if skipped:
-                report_extra["unpublished_files"] = list(skipped)
             if review:
                 report_extra["verdict"] = review_verdict(report)
         if entry:
@@ -2079,12 +2089,7 @@ class TeamTask:
         self._join_background(timeout=60)  # after a cancel, members stop at their next boundary
         self.consults.close()
         self.channel.finish()
-        changes, _ = self.store.project.publish(workspace, self.lead_baseline, author=self.primary,
-                                                task_id=self.task_id, note="final edits",
-                                                conflicts_dir=self.store.task_dir(self.task_id) / "conflicts")
-        if changes:
-            self.store.append("publish", task_id=self.task_id, agent=self.primary,
-                              changes=[c.as_dict() for c in changes])
+        self._publish_lead_edits(workspace, self.primary, "final edits")
         status = {"completed": "completed", "dispatched":"dispatched", "cancelled": "cancelled", "error": "failed"}.get(result.status, "incomplete")
         answer = result.answer or ("" if status in ("cancelled","dispatched") else "(The lead stopped without a final answer.)")
         if answer:

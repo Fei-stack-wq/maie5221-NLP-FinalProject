@@ -52,6 +52,16 @@ def _path_version(path: Path):
     return _version(info)
 
 
+def _stable_read(path: Path, path_before: tuple | None, handle_before: tuple, handle_after: tuple) -> bool:
+    if path_before is None or path_before != _path_version(path) or handle_before != handle_after:
+        return False
+    if os.name == "nt":
+        # On Windows, stat(path) and fstat(fd) can report different ctime
+        # values for one file. Compare ctime only within the same source.
+        return path_before[:4] == handle_before[:4]
+    return path_before == handle_before
+
+
 def _expected(args: dict, actual: str | None) -> ToolResult | None:
     expected = args.get("expected_sha256")
     if expected is None:
@@ -91,7 +101,7 @@ def _atomic_replace(path: Path, data: bytes, version) -> None:
 
 def _load_for_edit(path: Path) -> tuple[bytes, tuple]:
     # The size guard precedes allocation; read(limit+1) handles concurrent growth.
-    info = path.stat()
+    info = path.stat(follow_symlinks=False)
     if not stat.S_ISREG(info.st_mode):
         raise ValueError("Expected a regular file")
     if info.st_size > MAX_EDIT_BYTES:
@@ -102,9 +112,10 @@ def _load_for_edit(path: Path) -> tuple[bytes, tuple]:
         after = _version(os.fstat(stream.fileno()))
     if len(data) > MAX_EDIT_BYTES:
         raise ValueError(f"File exceeds the {MAX_EDIT_BYTES}-byte edit limit. Split the file.")
-    if before != after or _path_version(path) != before:
+    path_before = _version(info)
+    if not _stable_read(path, path_before, before, after):
         raise FileChangedError("File changed during the read. Read the file and retry.")
-    return data, before
+    return data, path_before
 
 
 def read_file(ctx: ToolContext, args: dict) -> ToolResult:
@@ -120,6 +131,7 @@ def read_file(ctx: ToolContext, args: dict) -> ToolResult:
     decoder = codecs.getincrementaldecoder("utf-8")("strict")
     digest, pieces, total_chars = hashlib.sha256(), [], 0
     with _lock(path), path.open("rb") as stream:
+        path_before = _path_version(path)
         before = _version(os.fstat(stream.fileno()))
         try:
             while True:
@@ -134,7 +146,7 @@ def read_file(ctx: ToolContext, args: dict) -> ToolResult:
                     break
         except UnicodeDecodeError:
             return ToolResult.failure("This file is not UTF-8 text.")
-        if before != _version(os.fstat(stream.fileno())) or _path_version(path) != before:
+        if not _stable_read(path, path_before, before, _version(os.fstat(stream.fileno()))):
             return ToolResult.failure("File changed during the read. Retry.", code="file_conflict")
     text = "".join(pieces)
     has_more = offset + len(text) < total_chars
