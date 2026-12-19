@@ -82,17 +82,30 @@ def create_role_memory(
     """Construct a backend without changing the runtime's memory settings.
 
     ``jsonl`` keeps the existing ``Roles`` journal as the source of truth.
-    ``hl_mem`` adds an HL-Mem approved projection and uses its recall endpoint.
-    Imports are lazy so the current Studio never imports the optional HL-Mem
-    adapter merely by starting the application.
+    ``hl_mem`` without ``base_url``/``client`` uses the isolated local HL-Mem
+    core; with a service URL it uses the REST adapter.  ``hl_mem_core`` and
+    ``hl_mem_remote`` make that choice explicit.  Imports are lazy so the
+    current Studio never imports an optional backend merely by starting.
     """
     normalised = str(kind).strip().lower().replace("-", "_")
     if normalised in {"jsonl", "legacy"}:
         from .jsonl_memory import JsonlRoleMemoryStore
 
         return JsonlRoleMemoryStore(root)
-    if normalised in {"hl_mem", "hlmem"}:
+    if normalised in {"hl_mem_core", "hlmem_core", "hl_mem_local", "hlmem_local"}:
+        from .hl_mem_core_memory import HlMemCoreRoleMemoryStore
+
+        return HlMemCoreRoleMemoryStore(root, **options)
+    if normalised in {"hl_mem_remote", "hlmem_remote"}:
         from .hl_mem_memory import HlMemRoleMemoryStore
 
         return HlMemRoleMemoryStore(root, **options)
+    if normalised in {"hl_mem", "hlmem"}:
+        if "base_url" in options or "client" in options:
+            from .hl_mem_memory import HlMemRoleMemoryStore
+
+            return HlMemRoleMemoryStore(root, **options)
+        from .hl_mem_core_memory import HlMemCoreRoleMemoryStore
+
+        return HlMemCoreRoleMemoryStore(root, **options)
     raise ValueError("Unknown memory backend: " + str(kind))
