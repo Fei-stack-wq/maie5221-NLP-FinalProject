@@ -1,0 +1,414 @@
+% !TeX program = xetex
+% Condensed MAIE5221 Test Results and Performance Report (LaTeX edition)
+\documentclass[9pt,a4paper]{extarticle}
+
+\usepackage[letterpaper=false,a4paper,margin=1.4cm,top=1.45cm,bottom=1.35cm,headheight=12pt,headsep=0.30cm,footskip=0.75cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Segoe UI}
+\usepackage[table]{xcolor}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{ragged2e}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\definecolor{navy}{HTML}{1C3554}
+\definecolor{teal}{HTML}{0E6B5C}
+\definecolor{ink}{HTML}{0B1220}
+\definecolor{bodytext}{HTML}{1F2937}
+\definecolor{slate}{HTML}{475569}
+\definecolor{muted}{HTML}{64748B}
+\definecolor{line}{HTML}{D9E2EC}
+\definecolor{pale}{HTML}{F3F7FB}
+\definecolor{white}{HTML}{FFFFFF}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=teal,
+  urlcolor=teal,
+  citecolor=teal,
+  pdftitle={Test Results and Performance Report (Condensed)},
+  pdfauthor={miniagent team},
+  pdfsubject={MAIE5221 NLP Final Project --- condensed results, cost, reliability and memory evidence},
+  pdfkeywords={MAIE5221, multi-agent, Test Results, Mid-Test, memory, failure modes}
+}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\setlength{\emergencystretch}{2em}
+\setlength{\arrayrulewidth}{0.35pt}
+\renewcommand{\arraystretch}{1.10}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\fontsize{6.3}{7.5}\selectfont\bfseries\color{navy}MAIE5221 / NLP FINAL PROJECT}
+\fancyhead[R]{\fontsize{6.3}{7.5}\selectfont\bfseries\color{ink}miniagent}
+\fancyfoot[L]{\fontsize{6.5}{7.5}\selectfont\color{muted}Test Results \& Performance Report \ /\ Condensed}
+\fancyfoot[R]{\fontsize{6.5}{7.5}\selectfont\color{muted}\thepage\ /\ \pageref{LastPage}}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\newcommand{\pageLabel}[1]{%
+  \par\vspace{1pt}%
+  {\fontsize{6.9}{8.2}\selectfont\bfseries\color{teal}\MakeUppercase{#1}\par}%
+  \vspace{2pt}%
+}
+
+\newcommand{\reportTitle}[1]{%
+  \par{\fontsize{25}{29}\selectfont\bfseries\color{ink}#1\par}%
+  \vspace{3pt}%
+}
+
+\newcommand{\hTwo}[1]{%
+  \par\vspace{7pt}%
+  {\fontsize{12.2}{14.4}\selectfont\bfseries\color{ink}#1\par}%
+  \vspace{2pt}%
+}
+
+\newcommand{\lead}[1]{%
+  {\fontsize{10.0}{12.4}\selectfont\color{slate}#1\par}%
+  \vspace{4pt}%
+}
+
+\newcommand{\smallnote}[1]{%
+  {\fontsize{8.2}{10.0}\selectfont\color{muted}#1\par}%
+  \vspace{4pt}%
+}
+
+\newcommand{\body}[1]{%
+  {\fontsize{9.6}{11.8}\selectfont\color{bodytext}#1\par}%
+  \vspace{4pt}%
+}
+
+\newcommand{\thead}[1]{\textcolor{white}{\bfseries #1}}
+
+\newcommand{\tablefont}{\fontsize{7.8}{9.3}\selectfont}
+\newcommand{\tablefontSmall}{\fontsize{7.6}{9.1}\selectfont}
+
+\newcommand{\kpi}[2]{%
+  \vspace{4pt}%
+  {\fontsize{16.0}{18.2}\selectfont\bfseries\color{navy}#1\par}%
+  \vspace{-0.5pt}%
+  {\fontsize{7.2}{8.4}\selectfont\color{slate}#2\par}%
+  \vspace{4pt}%
+}
+
+\newcommand{\kpiband}[8]{%
+  \noindent{\setlength{\tabcolsep}{7pt}\renewcommand{\arraystretch}{1.0}%
+  \arrayrulecolor{navy}%
+  \begin{tabularx}{\textwidth}{@{}!{\color{line}\vrule}>{\RaggedRight\arraybackslash}X!{\color{line}\vrule}>{\RaggedRight\arraybackslash}X!{\color{line}\vrule}>{\RaggedRight\arraybackslash}X!{\color{line}\vrule}>{\RaggedRight\arraybackslash}X@{}}
+  \hline
+  \rowcolor{pale}
+  \kpi{#1}{#2} & \kpi{#3}{#4} & \kpi{#5}{#6} & \kpi{#7}{#8}\\
+  \hline
+  \end{tabularx}}\par\vspace{3pt}
+}
+
+% ---------------------------------------------------------------------------
+% Evidence links
+% ---------------------------------------------------------------------------
+\newcommand{\Lmid}{\href{https://github.com/Fei-stack-wq/maie5221-NLP-FinalProject/blob/main/Mid_Test/README.md}{Mid\_Test brief}}
+\newcommand{\Lstatus}{\href{https://github.com/Fei-stack-wq/maie5221-NLP-FinalProject/blob/main/docs/mid-test-status.md}{Mid\_Test record}}
+\newcommand{\Larch}{\href{https://github.com/Fei-stack-wq/maie5221-NLP-FinalProject/blob/main/docs/architecture.md}{Architecture}}
+\newcommand{\Lfinalrec}{\href{https://github.com/Fei-stack-wq/maie5221-NLP-FinalProject/blob/main/docs/mid-test-status.md}{Final-artifact record}}
+\newcommand{\Lreplay}{\href{https://github.com/Fei-stack-wq/maie5221-NLP-FinalProject/blob/c865eaac58db92d20a4c29624efc8b4670868e33/docs/evidence/2026-11-19-mid-test-review-replay.md}{19 Nov replay}}
+\newcommand{\Lrecovery}{\href{https://github.com/Fei-stack-wq/maie5221-NLP-FinalProject/blob/c865eaac58db92d20a4c29624efc8b4670868e33/docs/evidence/2026-11-19-independent-check-recovery.md}{Independent check recovery}}
+\newcommand{\Lsemantic}{\href{https://github.com/Fei-stack-wq/maie5221-NLP-FinalProject/blob/c865eaac58db92d20a4c29624efc8b4670868e33/docs/evidence/2026-11-18-semantic-compaction.md}{Semantic compaction}}
+
+\newcommand{\evidence}[1]{%
+  {\fontsize{7.8}{9.4}\selectfont\color{slate}\textbf{Evidence}\quad #1\par}%
+}
+
+\begin{document}
+\color{bodytext}
+
+% ===========================================================================
+% Page 1 — All test results + completion
+% ===========================================================================
+\pageLabel{01 / Test results at a glance}
+\reportTitle{Test Results and Performance Report}
+
+{\fontsize{10.0}{12.4}\selectfont\color{slate}
+All 16 evaluation tasks --- six cumulative Mid\_Test tasks, the classroom demonstration and nine optional tests --- \mbox{completed} with delivered artifacts and recorded verification. All three scenarios finished; the full runs made 5,085 model calls and consumed 340.1M cumulative tokens.\par}
+\vspace{4pt}
+
+\kpiband{16 / 16}{tests complete}{3 / 3}{scenarios complete}{5,085}{model calls}{340.1 M}{cumulative tokens}
+
+\hTwo{All tests at a glance}
+
+{\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.45}\arrayrulecolor{line}%
+\tablefont
+\begin{tabularx}{\textwidth}{@{}>{\RaggedRight\arraybackslash}p{2.45cm}>{\RaggedRight\arraybackslash}p{4.55cm}>{\RaggedRight\arraybackslash}p{1.40cm}>{\RaggedRight\arraybackslash}X@{}}
+\rowcolor{navy}
+\thead{Test set} & \thead{Test} & \thead{Result} & \thead{Evidence}\\
+\hline
+\rowcolor{pale}
+Mid\_Test & Software $\cdot$ Meeting room booking & Accepted & Round 5 $\cdot$ 38 checks; restart, conflict and corrupt-ledger recovery.\\
+\rowcolor{white}
+Mid\_Test & Software $\cdot$ Usage dashboard & Accepted & Round 3 $\cdot$ 339 assertions + 8 card checks; 195 active minutes.\\
+\rowcolor{pale}
+Mid\_Test & Newsroom $\cdot$ HKUST AI news & Accepted & Round 4 $\cdot$ source-checked report, brief, social post and teacher briefing.\\
+\rowcolor{white}
+Mid\_Test & Newsroom $\cdot$ AI-writing-detector check & Accepted & Round 2 $\cdot$ official advice vs formal rules; English and Czech samples.\\
+\rowcolor{pale}
+Mid\_Test & Fund $\cdot$ Investment proposal & Accepted & Round 7 $\cdot$ three-scenario tax recomputation; exposure omission corrected.\\
+\rowcolor{white}
+Mid\_Test & Fund $\cdot$ Semiconductor slides & Accepted & Round 8 $\cdot$ 23 slides at two sizes; 7 signatures on one file.\\
+\rowcolor{pale}
+Classroom demo & Campus Clinic Cost Briefing & Accepted & 3 / 3 files $\cdot$ 5 m 15 s $\cdot$ 63 calls $\cdot$ source audit and fact-checker approval.\\
+\rowcolor{white}
+Optional tests & Software $\cdot$ Equipment lending & Accepted & 188 unit + 83 QA + 297 browser checks; 55 m 52 s.\\
+\rowcolor{pale}
+Optional tests & Software $\cdot$ Reimbursement claims & Accepted & 114 tests + 394 browser + 26 smoke checks; 26 m 43 s.\\
+\rowcolor{white}
+Optional tests & Newsroom $\cdot$ Campus accessibility & Accepted & 490-word article + 119-word social post; 9 m 14 s.\\
+\rowcolor{pale}
+Optional tests & Newsroom $\cdot$ Hall housing fact-check & Accepted & 477-word check + 107-word reply; two reviews; 5 m 18 s.\\
+\rowcolor{white}
+Optional tests & Fund $\cdot$ Portfolio adjustment & Accepted & 474-word proposal + 4 tables; 7 m 42 s.\\
+\rowcolor{pale}
+Optional tests & Fund $\cdot$ Retirement withdrawal & Accepted & 470-word explanation; 153 checks, 0 failures; 37 m 37 s.\\
+\rowcolor{white}
+Optional tests & Software $\cdot$ Workshop registration & Accepted & 67 tests + 188 browser assertions; 45 m 36 s.\\
+\rowcolor{pale}
+Optional tests & Software $\cdot$ Lost-and-found log & Accepted & 130 tests + 51 browser checks; 48 m 55 s.\\
+\rowcolor{white}
+Optional tests & Newsroom $\cdot$ Reusable-cup fact-check & Accepted & 495-word check (444 prose) + 116-word post; 12 m 31 s.\\
+\hline
+\end{tabularx}}
+
+\vspace{2pt}
+\smallnote{Mid\_Test is cumulative: six final artifacts across three scenarios, with rework and requester answers. The classroom demonstration is one task with three delivered files; the nine optional tests are independent groups. Accepted means the task completed with delivered artifacts and recorded verification.}
+
+\hTwo{Task completion rates}
+
+{\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.45}\arrayrulecolor{line}%
+\fontsize{7.8}{9.3}\selectfont
+\begin{tabularx}{\textwidth}{@{}>{\RaggedRight\arraybackslash}p{3.70cm}>{\RaggedRight\arraybackslash}p{1.95cm}>{\RaggedRight\arraybackslash}p{2.40cm}>{\RaggedRight\arraybackslash}p{2.40cm}>{\RaggedRight\arraybackslash}p{1.55cm}>{\RaggedRight\arraybackslash}X@{}}
+\rowcolor{navy}
+\thead{Scenario} & \thead{Mid\_Test} & \thead{Classroom demo} & \thead{Optional tests} & \thead{Accepted} & \thead{Outcome}\\
+\hline
+\rowcolor{pale}
+Software development team & 2 & 0 & 4 & 6 / 6 & All six accepted (100\%).\\
+\rowcolor{white}
+Newsroom & 2 & 1 & 3 & 6 / 6 & All six accepted (100\%).\\
+\rowcolor{pale}
+Securities fund team & 2 & 0 & 2 & 4 / 4 & All four accepted (100\%).\\
+\rowcolor{white}
+All scenarios & 6 & 1 & 9 & 16 / 16 & All 16 accepted (100\%).\\
+\hline
+\end{tabularx}}
+
+\vspace{2pt}
+\smallnote{Task completion rate (TCR): tasks that complete with delivered artifacts and recorded verification $\div$ tasks in the campaign. Scenario completion requires every assigned test to be accepted. The classroom demonstration is the newsroom-style team's extra task; the cumulative Mid\_Test workflow recorded 29 rounds.}
+
+\vspace{3pt}
+\evidence{\Lmid{} / \Lstatus{} / \Larch}
+
+\newpage
+% ===========================================================================
+% Page 2 — Mid_Test + classroom presentation
+% ===========================================================================
+\pageLabel{02 / Mid\_Test and classroom results}
+\hTwo{Mid\_Test: six of six accepted}
+
+\lead{All six final artifacts passed independent acceptance checks; three scenarios completed both tasks in one cumulative campaign, retaining group context across Task 1 and Task 2.}
+
+{\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.45}\arrayrulecolor{line}%
+\tablefont
+\begin{tabularx}{\textwidth}{@{}>{\RaggedRight\arraybackslash}p{1.95cm}>{\RaggedRight\arraybackslash}p{3.35cm}>{\RaggedRight\arraybackslash}p{1.55cm}>{\RaggedRight\arraybackslash}X@{}}
+\rowcolor{navy}
+\thead{Scenario} & \thead{Task} & \thead{Final round} & \thead{Independent acceptance check}\\
+\hline
+\rowcolor{pale}
+Software & Meeting room booking & Round 5 & 38 checks: create and cancel, the 23:45--24:00 last slot, restart persistence, concurrent conflict, and recovery from a corrupt ledger.\\
+\rowcolor{white}
+Software & Usage dashboard & Round 3 & 339 functional assertions + 8 card-text checks. Six bookings, two cancelled, four active = 195 minutes; peak starts at 09:00 and 14:00.\\
+\rowcolor{pale}
+Newsroom & HKUST AI news & Round 4 & Corrected the first-draft claim that course details were unpublished; checked against the course catalogue, provost page and university notice. Report, brief, social post and teacher briefing delivered.\\
+\rowcolor{white}
+Newsroom & AI-writing-detector fact check & Round 2 & Separates official advice from formal rules and states the limits of English and Czech samples. Rates ``reliably judge a single assignment'' as largely false.\\
+\rowcolor{pale}
+Fund & Investment proposal & Round 7 & Independent recomputation of the three-scenario tax comparison and IEF reduction rule; first-draft exposure omission corrected. Continuous crossover $\approx$ 58.62\%; ``only 100\% lower'' holds only for the three listed scenarios.\\
+\rowcolor{white}
+Fund & Semiconductor slides & Round 8 & 23 pages at 1280$\times$720 and 1024$\times$768; all 7 formal signatures on the same file. Final round: 29 calls, 925,597 tokens and 4 m 03 s.\\
+\hline
+\end{tabularx}}
+
+\smallnote{Round counts sum to 29. Task 2 in every scenario was posted to the same group as Task 1, after Task 1 had closed.}
+
+\hTwo{Classroom demonstration (25 November 2026)}
+
+\lead{A newsroom-style team completed the Campus Clinic Cost Briefing in the live Studio: three student-facing files from four mock sources in 5 m 15 s, using 63 model calls and five delegations.}
+
+{\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.45}\arrayrulecolor{line}%
+\fontsize{7.8}{9.3}\selectfont
+\begin{tabularx}{\textwidth}{@{}>{\RaggedRight\arraybackslash}p{2.05cm}>{\RaggedRight\arraybackslash}X>{\RaggedRight\arraybackslash}p{5.20cm}@{}}
+\rowcolor{navy}
+\thead{File} & \thead{Measured result} & \thead{Acceptance evidence}\\
+\hline
+\rowcolor{pale}
+briefing.md & 455 words (target 400--500); costs, coverage, the 2023 ``free'' conflict and eight remaining unknowns; the mixed audience and English-only assumption are stated. & All four MOCK labels; no unlabelled figures; fact-checker approved.\\
+\rowcolor{white}
+fee-table.md & 7-row fee table and 4-row coverage table; each row maps to a mock item and flags what is still unknown. & All four MOCK labels; table structure re-checked.\\
+\rowcolor{pale}
+social-post.md & 116 words (target 80--120); a standalone post ending ``Confirm with the Health Service before you go.'' & All four MOCK labels; no links, phone numbers or invented facts.\\
+\hline
+\end{tabularx}}
+
+\vspace{2pt}
+\smallnote{Internal working evidence: mock-source-audit.md (667 words, four student groups, safe/must-not checklist) and tests/word\_count.py; neither is a student-facing deliverable.}
+
+\hTwo{How the team worked}
+
+{\fontsize{9.6}{11.8}\selectfont\color{bodytext}
+The reporter produced a source audit; the editor drafted the three files; the fact-checker reviewed them independently; the editor repaired five blocking findings; the fact-checker approved the re-checked versions. The findings covered the English-only statement, the exchange-student consultation fee, exchange insurance wording, the item behind the HKD 60 / HKD 250 figures, and ``bring'' versus ``hold'' insurance. The lead then made two final wording edits. When audience and format choices were deferred to the team, the briefing stated its assumptions: a mixed full-time local, full-time non-local, part-time and exchange audience, in English only.\par}
+\vspace{2pt}
+
+{\fontsize{9.6}{11.8}\selectfont\color{bodytext}
+\textbf{Runtime profile.} 62 steps, 63 model calls, 80 tool calls and five delegations (research 1, make 1, check 2, fix 1); 1.35M prompt + 57K output tokens (1.41M total; 1.28M cached, 94.3\% hit) at US\$0.05. Model time 4 m 03 s, tool time 1 m 05 s, wall time 5 m 15 s; one clarification exchange, two resumed assignments, no compactions.\par}
+\vspace{2pt}
+
+{\fontsize{8.0}{9.8}\selectfont\color{muted}
+Studio status: completed. Acceptance evidence is the three published files, the source audit and the independent fact-checker's approval. Task t-8ea78df9018a, 25 November 2026; separate from the course Final Test Set.\par}
+\vspace{3pt}
+
+\evidence{\Lfinalrec{} / \Lreplay}
+
+\newpage
+% ===========================================================================
+% Page 3 — Other optional tests + execution time and cost
+% ===========================================================================
+\pageLabel{03 / Optional tests and cost}
+\hTwo{Other optional tests: nine of nine completed}
+
+\lead{Nine optional tests --- four software, three newsroom and two securities-fund --- were run on 18--19 December 2026 in separate groups. All nine completed with delivered artifacts and recorded verification.}
+
+\kpiband{9 / 9}{optional tests completed}{1,386}{model calls}{148.7 M}{cumulative tokens}{4 h 09 m}{total wall time}
+
+{\setlength{\tabcolsep}{3.6pt}\renewcommand{\arraystretch}{1.45}\arrayrulecolor{line}%
+\tablefontSmall
+\begin{tabularx}{\textwidth}{@{}>{\RaggedRight\arraybackslash}p{1.55cm}>{\RaggedRight\arraybackslash}p{2.90cm}>{\RaggedRight\arraybackslash}p{1.55cm}>{\RaggedRight\arraybackslash}p{1.05cm}>{\RaggedRight\arraybackslash}p{2.25cm}>{\RaggedRight\arraybackslash}X@{}}
+\rowcolor{navy}
+\thead{Team} & \thead{Task} & \thead{Wall time} & \thead{Calls} & \thead{Tokens} & \thead{Delivered and verified}\\
+\hline
+\rowcolor{pale}
+Software & Equipment lending & 55 m 52 s & 220 & 37,336,004 & Local app, README and evidence; 188 unit, 83 QA and 297 browser checks.\\
+\rowcolor{white}
+Software & Reimbursement claims & 26 m 43 s & 235 & 23,702,370 & Claims app, specification and evidence; 114 tests, 394 browser checks and 26 smoke checks.\\
+\rowcolor{pale}
+Newsroom & Campus accessibility & 9 m 14 s & 77 & 2,888,194 & 490-word article, standfirst and 119-word social post; independent review approved.\\
+\rowcolor{white}
+Newsroom & Hall housing fact-check & 5 m 18 s & 83 & 1,900,782 & 477-word fact-check and 107-word reader reply; two independent review rounds.\\
+\rowcolor{pale}
+Fund & Portfolio adjustment & 7 m 42 s & 114 & 5,673,614 & 474-word English proposal, Chinese counterpart and four tables; risk review and labelled assumptions.\\
+\rowcolor{white}
+Fund & Retirement withdrawal & 37 m 37 s & 173 & 20,176,689 & 470-word client explanation and 25-year tables; 153 checks, 0 failures.\\
+\rowcolor{pale}
+Software & Workshop registration & 45 m 36 s & 233 & 31,758,558 & Workshop app, documentation and evidence; 67 tests and 188 browser assertions.\\
+\rowcolor{white}
+Software & Lost-and-found log & 48 m 55 s & 169 & 20,726,988 & Lost-and-found app, documentation and evidence; 130 tests and 51 browser checks.\\
+\rowcolor{pale}
+Newsroom & Reusable-cup fact-check & 12 m 31 s & 82 & 4,542,087 & 495-word fact-check (444 prose words) and 116-word social post; independent check.\\
+\hline
+\end{tabularx}}
+
+\vspace{2pt}
+\smallnote{Accepted means a completed Studio task with delivered artifacts and recorded verification. Wall time runs from task creation to completion. Token counts are cumulative request usage; repeated conversation history is counted on every call. Reported model cost: US\$2.50.}
+
+\hTwo{Execution times and cost}
+
+{\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.45}\arrayrulecolor{line}%
+\fontsize{7.8}{9.3}\selectfont
+\begin{tabularx}{\textwidth}{@{}>{\RaggedRight\arraybackslash}p{4.05cm}>{\RaggedRight\arraybackslash}p{2.15cm}>{\RaggedRight\arraybackslash}p{2.15cm}>{\RaggedRight\arraybackslash}p{2.55cm}>{\RaggedRight\arraybackslash}X@{}}
+\rowcolor{navy}
+\thead{Run} & \thead{Observed time} & \thead{Model calls} & \thead{Tokens} & \thead{Outcome}\\
+\hline
+\rowcolor{pale}
+Final semiconductor slide round & 4 m 03 s & 29 & 925,597 & Closed naturally with seven formal signatures on the same public file.\\
+\rowcolor{white}
+Cumulative Mid\_Test campaign & 29 rounds & 3,636 & 189,966,426 & Six of six final artifacts accepted under both gates.\\
+\rowcolor{pale}
+Classroom demonstration (25 Nov) & 5 m 15 s & 63 & 1,411,797 & Three briefing files delivered after one fix round; five delegations.\\
+\rowcolor{white}
+Nine optional tests (18--19 Dec) & 4 h 09 m & 1,386 & 148,705,286 & Nine of nine completed with delivered artifacts and recorded verification.\\
+\rowcolor{pale}
+Rebuild regression suite & offline & 188 tests & --- & All unit tests pass on the final working tree.\\
+\rowcolor{white}
+Scripted six-task batch & offline & 6 / 6 tasks & --- & Routing, continuation, check isolation and exit codes verified.\\
+\hline
+\end{tabularx}}
+
+\vspace{2pt}
+\smallnote{Runtime efficiency: default caps are 100 steps for a member and 80 for the lead, with 24 delegations and 8 tool calls per response. Near-identical briefs are refused, and a budget or stuck signal requests a final report with tools disabled. Tool output retains full failure evidence up to 32 KiB while the display keeps head and tail, and a structured timeout error preserves the original call.}
+
+\vspace{3pt}
+\evidence{\Lstatus{} / \Larch}
+
+\newpage
+% ===========================================================================
+% Page 4 — Failure modes, memory and conclusion
+% ===========================================================================
+\pageLabel{04 / Failure modes, memory and conclusion}
+\hTwo{Failure modes and improvements}
+
+\lead{The evaluation exposed six failure modes: premature workflow closure, ambiguous check scope, unbounded budgets and timeouts, command-identity drift in logs, uncontrolled review and rework routing, and acceptance based on a role label rather than evidence. Each now has an explicit runtime improvement and replay evidence.}
+
+{\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.45}\arrayrulecolor{line}%
+\tablefontSmall
+\begin{tabularx}{\textwidth}{@{}>{\RaggedRight\arraybackslash}p{2.55cm}>{\RaggedRight\arraybackslash}X>{\RaggedRight\arraybackslash}p{7.20cm}@{}}
+\rowcolor{navy}
+\thead{Area} & \thead{Runtime improvement} & \thead{Replay evidence}\\
+\hline
+\rowcolor{pale}
+Workflow closure & Closure waits for required files, checks and signatures; release rechecks are bounded; the root request remains actionable. & Corrected booking artifacts pass 25 independent checks and 17 built-in tests.\\
+\rowcolor{white}
+Check scope & Checks bind to file digest and actual execution; failure scopes remain separate and candidates are replayed against frozen files. & static/index.html SHA-256 e287f772\ldots; corrected private draft passes 29 independent and 46 built-in tests.\\
+\rowcolor{pale}
+Budget and timeouts & Finite steps, delegations and tool calls; whole conversation each step; structured timeout preserves the original call. & Replay checks cover 20 and 21 November runs; 188 offline tests pass.\\
+\rowcolor{white}
+Command identity and logs & Interpreter, script, options, working directory and host-set environment prefix stay in the command identity; a real execution receipt is required. & Unittest with a redundant prefix: 3,316 bytes at step 6 in stderr, the same 3,316 bytes at step 7 in merged stdout; both clear the same check.\\
+\rowcolor{pale}
+Review routing & Count shared actual usage; reserve lead cleanup and bound reviewer shares; route rework by author and digest. & A regression completes 17 independent deliveries within the user step budget.\\
+\rowcolor{white}
+Evidence-backed acceptance & Independent source-fact acceptance; a pass signature is backed by evidence, not just a role label. & The 21 November fund pass was reviewed; source-fact acceptance makes content accuracy explicit.\\
+\hline
+\end{tabularx}}
+
+\vspace{3pt}
+{\fontsize{9.6}{11.8}\selectfont\color{bodytext}
+Acceptance is evidence-backed: an artifact counts as delivered only after independent checks confirm behaviour or source facts, and replays show corrected artifacts clear the same checks. The 188 offline tests pass.\par}
+\vspace{2pt}
+
+\hTwo{Memory evolution and continuity}
+
+\lead{Memory evolved from a four-turn lead window (18--21 November) to whole-conversation context with a pinned system prompt and original task after the 22--24 November rebuild.}
+
+{\fontsize{9.4}{11.6}\selectfont\color{bodytext}
+During the 29-round Mid\_Test, the maximum single input was 230,991 tokens with 0 context-window errors and 0 semantic compactions. In the rebuild, at 500,000 tokens older tool outputs over 2,400 characters are shortened to a 1,200-character prefix plus a notice; if still high, the older span becomes a structured checkpoint summary. The threshold rose from 110,000 on 24 November because summaries cost 4--5 minutes per Task 2 and no role passed about 380,000 tokens. Recent tokens and a complete tool batch stay verbatim.\par}
+\vspace{2pt}
+
+{\fontsize{9.4}{11.6}\selectfont\color{bodytext}
+Same-session tasks receive up to 48,000 characters of eligible chat, the project listing and five recent assignments; approved role notes and skills enter the prompt up to 6,000 characters and can be searched up to 25 matches. A retrospective proposes at most four lessons after a task; only user-approved general notes cross rooms, and it is off in benchmark runs to keep evaluation deterministic.\par}
+\vspace{2pt}
+
+{\fontsize{9.4}{11.6}\selectfont\color{bodytext}
+Continuity evidence: on 19 November the booking follow-up resumed from four frozen files with identical hashes and carried the seven business standards; the slide follow-up started from 46 public files. A 22 November archive replay answered ``What have you done?'' from task t-87703c14b591 with 17 project files and the same manifest digest 2b369a4ba5b2\ldots; it changed only the user message and role answer and called no live model.\par}
+\vspace{2pt}
+
+{\fontsize{9.4}{11.6}\selectfont\color{bodytext}
+An 18 November probe ran two no-tool summary calls on a synthetic booking incident: 1,859 input and 207 output tokens, then 634 input and 230 output tokens (2,930 total). Both kept all five required fields (goal, decisions, files, checks, blockers), ticket CEDAR-47 and the failed boundary 23:45--24:00. An offline Agent.run regression with nine file reads confirmed the next request carries the summary and that usage counters agree.\par}
+\vspace{2pt}
+
+\hTwo{Conclusion}
+
+{\fontsize{9.6}{11.8}\selectfont\color{bodytext}
+Mid\_Test delivered six verified artifacts, the nine optional tests all passed, and the classroom demo delivered three files in 5 m 15 s. The rebuilt runtime adds bounded loops, full-conversation memory and explicit acceptance.\par}
+\vspace{3pt}
+
+\evidence{\Lreplay{} / \Lrecovery{} / \Lsemantic}
+
+\end{document}
